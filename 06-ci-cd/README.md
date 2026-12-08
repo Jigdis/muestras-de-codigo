@@ -29,3 +29,10 @@ flowchart LR
 | Experimentos de caché SDK/Metro, snapshots y preparación paralela | Quedaron explícitamente aislados u optativos; no se les atribuye ahorro de punta a punta. | Tampoco se acredita el ahorro de Docker cache o de reducir capturas solo por tener una implementación o una estimación. |
 
 No se recurrió a bajar cobertura, cachear estado de usuario del emulador ni activar despliegues. Para medir una mejora real se compara el mismo escenario aprobado en frío y en caliente, con tiempos de restauración, verificación, guardado y job completo.
+
+## Guía para revisar el diseño
+
+- **Antes de compilar:** el filtro de impacto debe fallar de forma conservadora ante cambios desconocidos. Cancelar una revisión obsoleta no autoriza cancelar los checks de la revisión vigente.
+- **Identidad y verificación:** la identidad de build y la integridad del archivo son preguntas distintas. Un HIT solo evita Gradle después de verificar digest, firma, ABI e identidad de fuentes. No atribuir al caché la ejecución del escenario funcional: la prueba del emulador sigue siendo necesaria.
+- **Checks preservados:** typecheck, lint y Vitest cuando hay impacto funcional; manifiesto e integración PostGIS en API; pruebas Android pertinentes, incluida pérdida de respuesta. Los YAML son referencias inactivas; no se incluyen scripts operativos ni secretos.
+- **Medición:** registrar revisión, escenario, frío/caliente, resultado final y tiempos separados por restauración, verificación, build y ejecución. No comparar un fallo con una ejecución aprobada como si fueran equivalentes. Los 5 s, 7 min 31 s, 8 min 55 s, 39 s y 7 min 15 s de arriba son mediciones históricas puntuales documentadas, no una nueva ejecución de esta revisión. No hay una estimación cuantitativa fiable de ahorro sin un par comparable; TalkBack, SDK y Metro no se declaran resueltos.

@@ -46,10 +46,16 @@ Reutilización verificada de APK, filtro conservador de impacto y PostGIS efíme
 
 **[Ver los workflows y la comparación de tiempos →](06-ci-cd/)**
 
-### Otros proyectos propios, ya públicos
+### 07 · SpatialyX: procesar trabajos sin confundir estados
 
-- **[Descargador de nómina](https://github.com/Jigdis/nomina-downloader-pei-gto)** · C#/.NET. [Reintento por periodo](https://github.com/Jigdis/nomina-downloader-pei-gto/blob/1b54a4726616eac9d32982363fe90104e708c420/src/NominaDownloaderPEIGTO.Application/Handlers/StartErrorRecoveryHandler.cs#L46-L59) y [prueba de archivos sintéticos](https://github.com/Jigdis/nomina-downloader-pei-gto/blob/1b54a4726616eac9d32982363fe90104e708c420/tests/NominaDownloaderPEIGTO.Tests/Infrastructure/Services/FileValidationServiceTests.cs#L101-L119).
-- **[Weather CLI](https://github.com/Jigdis/02-weather)** · TypeScript/Bun. [Búsqueda de coordenadas](https://github.com/Jigdis/02-weather/blob/6f3b91690e0286f2d8f0735e280c7b129a47f79f/api.ts#L22-L35) y [recuperación del estado local](https://github.com/Jigdis/02-weather/blob/6f3b91690e0286f2d8f0735e280c7b129a47f79f/storage.ts#L5-L18).
+**Tres módulos originales completos · TypeScript**  
+Cola determinista, transiciones de dominio y persistencia en memoria. Cinco pruebas locales nuevas con datos ficticios: éxito, fallo, orden, duplicados, aislamiento y transiciones inválidas.
+
+**[Leer el flujo y las pruebas →](07-spatialyx/)**
+
+### Otro proyecto propio, ya público
+
+- **[Descargador de nómina](https://github.com/Jigdis/nomina-downloader-pei-gto)** · C#/.NET. El handler de recuperación tiene una parte simulada; no acredita descargas reales. [prueba de archivos sintéticos](https://github.com/Jigdis/nomina-downloader-pei-gto/blob/1b54a4726616eac9d32982363fe90104e708c420/tests/NominaDownloaderPEIGTO.Tests/Infrastructure/Services/FileValidationServiceTests.cs#L101-L119).
 
 ---
 
@@ -58,6 +64,6 @@ Reutilización verificada de APK, filtro conservador de impacto y PostGIS efíme
 <details>
 <summary>English summary</summary>
 
-A code-first casebook: transit recovery, Blender QA, reconciliation with synthetic data, full network evidence modules, organization-scoped artifact versioning, and documented CI/CD references. Each case links to the implementation, the decision behind it, and the tests or checks. Full private repositories, employer code, real data, and credentials are not included.
+A code-first casebook: transit recovery, Blender QA, reconciliation with synthetic data, full network evidence modules, organization-scoped artifact versioning, documented CI/CD references, and SpatialyX processing-job modules. Each case links to the implementation, the decision behind it, and the tests or checks. Full private repositories, employer code, real data, and credentials are not included.
 
 </details>
