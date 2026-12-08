@@ -60,9 +60,20 @@ Comprobación de paridad bilingüe y extracción de una solicitud estructurada d
 
 **[Ver código y pruebas →](08-profile-tooling/)**
 
+### 09 · Descargador de nómina: estado, snapshots y recuperación
+
+**C# / .NET · Código público existente, revisión estática**  
+Recorrido de cinco módulos completos y sus pruebas existentes. Se distinguen las limitaciones del prototipo y las pruebas no ejecutadas en esta revisión.
+
+**[Leer el recorrido de módulos →](09-nomina/)**
+
 ### Otro proyecto propio, ya público
 
 - **[Descargador de nómina](https://github.com/Jigdis/nomina-downloader-pei-gto)** · C#/.NET. El handler de recuperación tiene una parte simulada; no acredita descargas reales. [prueba de archivos sintéticos](https://github.com/Jigdis/nomina-downloader-pei-gto/blob/1b54a4726616eac9d32982363fe90104e708c420/tests/NominaDownloaderPEIGTO.Tests/Infrastructure/Services/FileValidationServiceTests.cs#L101-L119).
+
+### Contribución independiente a código abierto (no es un proyecto propio)
+
+**[dumbtv · política de recuperación](contribuciones/dumbtv/)** · clase introducida por Jigdis bajo MIT; 16/16 comprobaciones locales. No se atribuye el proyecto original.
 
 ---
 
