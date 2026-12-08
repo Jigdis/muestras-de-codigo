@@ -1,0 +1,444 @@
+# Archivo de referencia; no se activa desde este directorio.
+name: P2 · recuperación Android y PostgreSQL aislados
+on:
+  push:
+    branches: ['test/p2-android-integrated']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: p2-android-validation
+  cancel-in-progress: false
+env:
+  CI: 'true'
+  RUTLI_P2_PARALLEL_PREP_EXPERIMENT: ${{ vars.RUTLI_P2_PARALLEL_PREP_EXPERIMENT || '0' }}
+  EXPO_NO_TELEMETRY: '1'
+  EXPO_PUBLIC_COMMUNITY_STOP_PILOT: 'true'
+  EXPO_PUBLIC_ENVIRONMENT: development
+  EXPO_PUBLIC_API_URL: http://127.0.0.1:3000
+  RUTLI_COMMUNITY_PILOT_LOCAL: '1'
+  RUTLI_P2_DATABASE_URL: postgresql://rutli_test:ci-only-not-a-secret@127.0.0.1:55432/rutli_test
+jobs:
+  smoke:
+    if: github.repository == 'example/mobile-repo' && github.event.repository.private && github.actor == 'approved-maintainer'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 19
+    env:
+      ANDROID_USER_HOME: /tmp/rutli-android-user
+      ANDROID_AVD_HOME: /tmp/rutli-android-user/avd
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Verificar Node 24 efectivo
+        run: node -e 'console.log("NODE_RUNTIME=" + process.version); if (process.versions.node.split(".")[0] !== "24") process.exit(1)'
+      - name: Verificar fuentes exactas y compatibilidad del APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          out=/tmp/rutli-p2-android-qa
+          mkdir -p "$out"
+          printf '%s\n' 'P2_ANDROID=NOT_EXECUTED' > "$out/result.txt"
+          git diff --quiet YOUR_MOBILE_COMMIT HEAD -- . ':(exclude).github/**'
+          python3 - <<'PY'
+          import subprocess,re,pathlib
+          rows=subprocess.check_output(['git','ls-tree','-r','HEAD'],text=True).splitlines()
+          actual=[]
+          for row in rows:
+              meta,path=row.split('\t',1)
+              mode,kind,sha=meta.split()
+              if kind=='blob' and re.match(r'^(package\.json|pnpm-lock\.yaml|app\.json|app\.config\.[^/]+|metro\.config\.[^/]+|babel\.config\.[^/]+|android/|plugins/|patches/|assets/)',path):
+                  actual.append(sha+'  '+path)
+          assert '\n'.join(sorted(actual))+'\n'==pathlib.Path('.github/p2-qa/native-inputs.txt').read_text()
+          for line in pathlib.Path('.github/p2-qa/api-blobs.txt').read_text().splitlines():
+              sha,path=line.split('  ',1)
+              actual=subprocess.check_output(['git','hash-object','.github/p2-qa/api/'+path],text=True).strip()
+              assert sha==actual,path
+          print('API_PIN=YOUR_API_COMMIT; MOBILE_PIN=YOUR_MOBILE_COMMIT; APK_NATIVE_INPUTS_MATCH=YES')
+          PY
+          python3 - <<'PY'
+          import pathlib
+          s=pathlib.Path('.github/p2-qa/android-smoke.sh').read_text()
+          for marker in ["sign_in author\n","sign_out author\n","sign_in observer\n","sign_out observer\n","sign_in moderator\n","sign_out moderator\n","P2_ANDROID_RECOVERY_AND_LINKED_STEPS=PASS","tap_ui 'Enviar aporte' down","tap_ui 'Reintentar el mismo envío' down"]:
+              assert s.count(marker)==1,marker
+          assert 'P1_ANDROID_LINKED_STEPS' not in s
+          PY
+          node --test .github/p2-qa/partial-response.test.mjs
+          bash .github/p2-qa/test-sdk-needed.sh
+          bash -n .github/p2-qa/android-smoke.sh
+          bash -n .github/p2-qa/ui-dump.sh
+          bash .github/p2-qa/test-ui-dump.sh
+          python3 .github/p2-qa/test-sdk-cache.py
+          python3 .github/p2-qa/test-metro-cache.py
+          bash -n .github/p2-qa/clean-snapshot.sh
+          bash .github/p2-qa/test-clean-snapshot.sh
+          python3 -m py_compile .github/p2-qa/ui-safe.py
+      - name: Evitar mezclar experimentos de rendimiento
+        shell: bash
+        env:
+          SDK_EXPERIMENT: ${{ vars.RUTLI_P2_SDK_CACHE_EXPERIMENT }}
+          METRO_EXPERIMENT: ${{ vars.RUTLI_P2_METRO_CACHE_EXPERIMENT }}
+          PARALLEL_EXPERIMENT: ${{ vars.RUTLI_P2_PARALLEL_PREP_EXPERIMENT }}
+          SNAPSHOT_EXPERIMENT: ${{ vars.RUTLI_P2_CLEAN_SNAPSHOT_EXPERIMENT }}
+        run: |
+          set -euo pipefail
+          count=0
+          for setting in "$SDK_EXPERIMENT" "$METRO_EXPERIMENT" "$PARALLEL_EXPERIMENT" "$SNAPSHOT_EXPERIMENT"; do
+            case "$setting" in
+              1) count=$((count+1));;
+              0|'') ;;
+              *) echo 'Invalid experiment flag'; exit 1;;
+            esac
+          done
+          test "$count" -le 1 || { echo 'Enable at most one performance experiment'; exit 1; }
+      - name: Comprobar capacidad del runner Android antes de preparar dependencias
+        shell: bash
+        run: |
+          set -euo pipefail
+          out=/tmp/rutli-p2-android-qa
+          if [ ! -c /dev/kvm ] || [ -z "${ANDROID_HOME:-}" ] || [ ! -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ] || [ ! -x "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" ]; then
+            echo 'P2_ANDROID=INFRA_TOOLCHAIN_UNQUALIFIED' | tee "$out/result.txt"
+            exit 1
+          fi
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        timeout-minutes: 2
+        with:
+          artifact-ids: YOUR_ARTIFACT_ID
+          merge-multiple: true
+          run-id: YOUR_RUN_ID
+          github-token: ${{ github.token }}
+          path: android/app/build/outputs/apk/debug/
+      - name: Validar APK reutilizado
+        shell: bash
+        run: |
+          set -euo pipefail
+          path=android/app/build/outputs/apk/debug
+          mapfile -t files < <(find "$path" -maxdepth 2 -name app-debug.apk -type f)
+          test "${#files[@]}" = 1
+          test -s "${files[0]}"
+          if [ "${files[0]}" != "$path/app-debug.apk" ]; then
+            install -m 0644 "${files[0]}" "$path/app-debug.apk"
+          fi
+          sha256sum "$path/app-debug.apk" | tee /tmp/rutli-p2-android-qa/apk-sha256.txt
+          echo 'YOUR_APK_SHA256  android/app/build/outputs/apk/debug/app-debug.apk' | sha256sum -c -
+      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3
+        with:
+          version: 12.20.0
+          require-lockfile: true
+      - name: Reservar espacio en runner efímero
+        shell: bash
+        run: |
+          set -euo pipefail
+          out=/tmp/rutli-p2-android-qa
+          df -Pk "$PWD" > "$out/disk-before-cleanup.txt"
+          # Same bounded cleanup previously used for HU15 runtime. No repository,
+          # user data, SDK, Docker state, cache, or installed app is removed.
+          test "$RUNNER_OS" = Linux
+          test "$GITHUB_ACTIONS" = true
+          sudo rm -rf -- /usr/share/dotnet /opt/ghc /usr/local/share/boost
+          df -Pk "$PWD" > "$out/disk-after-cleanup.txt"
+          test "$(df -Pk "$PWD" | awk 'NR==2 {print $4}')" -ge 9437184
+      - name: Evaluar cache opcional de imagen SDK
+        id: sdk_cache_plan
+        if: vars.RUTLI_P2_SDK_CACHE_EXPERIMENT == '1'
+        shell: bash
+        run: |
+          set -euo pipefail
+          image="${ANDROID_HOME:?}/system-images/android-36/default/x86_64"
+          # Never restore into a runner-provided directory (even if incomplete).
+          if [ ! -e "$image" ] && [ ! -L "$image" ]; then
+            echo "restore=true" >> "$GITHUB_OUTPUT"
+            echo "path=$image" >> "$GITHUB_OUTPUT"
+            echo "key=rutli-p2-sdk-image-v1-${RUNNER_OS}-${RUNNER_ARCH}-${ImageOS:-ubuntu24}-api36-default-x86_64-r02" >> "$GITHUB_OUTPUT"
+            date +%s > /tmp/rutli-p2-android-qa/sdk-cache-start.txt
+          fi
+      - name: Restaurar imagen SDK exacta (experimento)
+        id: sdk_cache_restore
+        if: steps.sdk_cache_plan.outputs.restore == 'true'
+        continue-on-error: true
+        timeout-minutes: 2
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ${{ steps.sdk_cache_plan.outputs.path }}
+          key: ${{ steps.sdk_cache_plan.outputs.key }}
+      - name: Verificar imagen restaurada o recurrir a sdkmanager
+        if: steps.sdk_cache_plan.outputs.restore == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          out=/tmp/rutli-p2-android-qa
+          image="${ANDROID_HOME:?}/system-images/android-36/default/x86_64"
+          state=MISS
+          if [ -e "$image" ] || [ -L "$image" ]; then
+            if python3 .github/p2-qa/sdk-cache.py verify "$image"; then
+              state=VERIFIED
+            else
+              # Plan established this exact path did not exist before restore.
+              rm -rf -- "$image"
+              state=REJECTED
+            fi
+          fi
+          printf 'SDK_CACHE_STATE=%s SDK_CACHE_RESTORE_VERIFY_SECONDS=%s\n' "$state" "$(($(date +%s)-$(cat "$out/sdk-cache-start.txt")))" | tee "$out/sdk-cache-timing.txt"
+      - name: Preparar Android SDK y AVD
+        shell: bash
+        run: |
+          set -eu
+          test -e /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
+          image='system-images;android-36;default;x86_64'
+          out=/tmp/rutli-p2-android-qa
+          started=$SECONDS
+          bash .github/p2-qa/sdk-needed.sh "$ANDROID_HOME" > "$out/sdk-missing-before.txt"
+          mapfile -t needed < "$out/sdk-missing-before.txt"
+          if [ "${#needed[@]}" -gt 0 ]; then
+            timeout --kill-after=10s 4m "$sdk/sdkmanager" --install "${needed[@]}"
+          fi
+          printf 'SDK_INSTALL_SECONDS=%s\n' "$((SECONDS-started))" | tee "$out/sdk-install-timing.txt"
+          bash .github/p2-qa/sdk-needed.sh "$ANDROID_HOME" > "$out/sdk-missing-after.txt"
+          test ! -s "$out/sdk-missing-after.txt"
+          for component in platform-tools emulator system-images/android-36/default/x86_64; do
+            printf '\n[%s]\n' "$component"
+            cat "$ANDROID_HOME/$component/source.properties"
+            du -sk "$ANDROID_HOME/$component"
+          done > "$out/sdk-revisions-and-size.txt"
+          started=$SECONDS
+          test -x "$ANDROID_HOME/platform-tools/adb"
+          test -x "$ANDROID_HOME/emulator/emulator"
+          "$ANDROID_HOME/platform-tools/adb" version
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          mkdir -p "$ANDROID_AVD_HOME" /tmp/rutli-p2-android-qa
+          "$sdk/avdmanager" create avd --force --name rutli-ci --package "$image" --path "$ANDROID_AVD_HOME/rutli-ci.avd" <<< no
+          test -s "$ANDROID_AVD_HOME/rutli-ci.ini"
+          config="$ANDROID_AVD_HOME/rutli-ci.avd/config.ini"
+          test -s "$config"
+          sed -i '/^disk\.dataPartition\.size[[:space:]]*=/d' "$config"
+          printf '\ndisk.dataPartition.size=3G\n' >> "$config"
+          grep -Fx 'disk.dataPartition.size=3G' "$config" > /tmp/rutli-p2-android-qa/avd-storage.txt
+          # The image can package userdata under a different name or subdirectory.
+          # File listing is diagnostic, not an Android boot prerequisite.
+          find "$ANDROID_HOME/system-images/android-36/default/x86_64" -maxdepth 2 -type f -iname '*userdata*' -printf '%f: %s bytes\n' >> /tmp/rutli-p2-android-qa/avd-storage.txt || true
+          "$ANDROID_HOME/emulator/emulator" -list-avds | tee /tmp/rutli-p2-android-qa/avds.txt
+          grep -Fxq rutli-ci /tmp/rutli-p2-android-qa/avds.txt
+          printf 'AVD_CREATE_SECONDS=%s\n' "$((SECONDS-started))" | tee "$out/avd-create-timing.txt"
+      - name: Comprobar espacio Android antes de iniciar PostgreSQL
+        shell: bash
+        run: |
+          set -euo pipefail
+          out=/tmp/rutli-p2-android-qa
+          available=$(df -Pk "$ANDROID_AVD_HOME" | awk 'NR==2 {print $4}')
+          printf 'AVD_FREE_KIB_BEFORE_DB=%s\n' "$available" | tee "$out/avd-free-before-db.txt"
+          if [ "$available" -lt 9437184 ]; then
+            echo 'P2_ANDROID=INFRA_DISK_UNQUALIFIED' | tee "$out/result.txt"
+            exit 1
+          fi
+      - name: Instalar dependencias API fijadas
+        run: |
+          set -euo pipefail
+          cp -a .github/p2-qa/api "$RUNNER_TEMP/p2-api"
+          cp .github/p2-qa/fixture.mts .github/p2-qa/partial-response.mjs "$RUNNER_TEMP/p2-api/"
+          pnpm --dir "$RUNNER_TEMP/p2-api" install --frozen-lockfile
+      - name: Crear PostgreSQL desechable en loopback
+        shell: bash
+        env:
+          NODE_ENV: test
+        run: |
+          set -euo pipefail
+          docker run -d --name rutli-p2-pg --network host -e POSTGRES_DB=rutli_test -e POSTGRES_USER=rutli_test -e POSTGRES_PASSWORD=ci-only-not-a-secret postgis/postgis:17-3.7 -c listen_addresses=127.0.0.1 -p 55432
+          ready=0
+          for i in $(seq 1 40); do
+            if docker exec rutli-p2-pg pg_isready -h 127.0.0.1 -p 55432 -U rutli_test -d rutli_test >/dev/null; then ready=1; break; fi
+            sleep 1
+          done
+          test "$ready" = 1
+          cd "$RUNNER_TEMP/p2-api"
+          result=$(pnpm exec tsx src/scripts/community-stop-pilot-state.ts initialize)
+          schema=$(printf '%s\n' "$result" | sed -n 's/^RUTLI_P2_SCHEMA=//p')
+          [[ "$schema" =~ ^rutli_p2_[a-f0-9]{32}$ ]]
+          echo "RUTLI_P2_SCHEMA=$schema" >> "$GITHUB_ENV"
+          echo "EXPO_PUBLIC_COMMUNITY_STOP_PILOT_RUN_ID=$schema" >> "$GITHUB_ENV"
+          printf '%s\n' "$schema" > /tmp/rutli-p2-android-qa/schema.txt
+      - name: Evaluar cache de transformaciones Metro (opt-in)
+        id: metro_cache_plan
+        if: vars.RUTLI_P2_METRO_CACHE_EXPERIMENT == '1'
+        shell: bash
+        run: |
+          set -euo pipefail
+          restored="$RUNNER_TEMP/rutli-metro-restored"
+          output="$RUNNER_TEMP/rutli-metro-output"
+          mkdir -p "$restored" "$output"
+          # Verify the installed Expo implementation, not just upstream docs.
+          if ! EXPO_METRO_CACHE_RESTORE_DIR="$restored" EXPO_METRO_CACHE_OUTPUT_DIR="$output" node -e 'const c=require("./metro.config.js"); if(!Array.isArray(c.cacheStores)||!c.cacheStores.some(s=>s.constructor.name==="BuildCacheStore"))process.exit(1)'; then
+            echo 'METRO_CACHE_UNSUPPORTED=YES'
+            exit 0
+          fi
+          source_tree=$(git ls-tree -r HEAD -- . ':(exclude).github/**' | sha256sum | cut -d' ' -f1)
+          node_version=$(node -p 'process.version')
+          printf 'restore=true\npath=%s\nkey=rutli-metro-v1-%s-%s-%s-%s\n' "$restored" "$RUNNER_OS" "$RUNNER_ARCH" "$node_version" "$source_tree" >> "$GITHUB_OUTPUT"
+          date +%s > /tmp/rutli-p2-android-qa/metro-cache-start.txt
+      - name: Restaurar transformaciones Metro exactas
+        id: metro_cache_restore
+        if: steps.metro_cache_plan.outputs.restore == 'true'
+        continue-on-error: true
+        timeout-minutes: 2
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ${{ steps.metro_cache_plan.outputs.path }}
+          key: ${{ steps.metro_cache_plan.outputs.key }}
+      - name: Habilitar cache Metro verificada o vacía
+        if: steps.metro_cache_plan.outputs.restore == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          out=/tmp/rutli-p2-android-qa
+          restored="$RUNNER_TEMP/rutli-metro-restored"
+          output="$RUNNER_TEMP/rutli-metro-output"
+          if ! python3 .github/p2-qa/metro-cache.py cache "$restored"; then
+            rm -rf -- "$restored"
+            mkdir -p "$restored"
+          fi
+          echo "EXPO_METRO_CACHE_RESTORE_DIR=$restored" >> "$GITHUB_ENV"
+          echo "EXPO_METRO_CACHE_OUTPUT_DIR=$output" >> "$GITHUB_ENV"
+          printf 'METRO_RESTORE_SECONDS=%s\n' "$(($(date +%s)-$(cat "$out/metro-cache-start.txt")))" | tee "$out/metro-cache-timing.txt"
+      - name: Validar pérdida de respuesta y recuperación real en Android
+        shell: bash
+        env:
+          NODE_ENV: test
+          SNAPSHOT_EXPERIMENT: ${{ vars.RUTLI_P2_CLEAN_SNAPSHOT_EXPERIMENT || '0' }}
+        run: |
+          set -euo pipefail
+          out=/tmp/rutli-p2-android-qa
+          df -h "$ANDROID_AVD_HOME" | tee "$out/disk.txt"
+          available=$(df -Pk "$ANDROID_AVD_HOME" | awk 'NR==2 {print $4}')
+          printf 'AVD_FREE_KIB=%s\n' "$available" | tee "$out/avd-free-space.txt"
+          if [ "$available" -lt 9437184 ]; then
+            echo 'P2_ANDROID=INFRA_DISK_UNQUALIFIED' | tee "$out/result.txt"
+            exit 1
+          fi
+          timeout --kill-after=5s 15s adb start-server
+          source .github/p2-qa/clean-snapshot.sh
+          emulator_pid=''
+          trap 'if [ -n "$emulator_pid" ]; then kill "$emulator_pid" 2>/dev/null || true; fi; tail -n 40 "$out/emulator.log" || true' EXIT
+          boot() {
+            local started=$SECONDS booted=0 attempt
+            "$ANDROID_HOME/emulator/emulator" -avd rutli-ci -no-window -no-audio -no-metrics -gpu swiftshader -memory 2048 "$@" >> "$out/emulator.log" 2>&1 &
+            emulator_pid=$!
+            printf 'Esperando Android (%s)\n' "$emulator_pid"
+            for attempt in $(seq 1 45); do
+              kill -0 "$emulator_pid" 2>/dev/null || { echo 'El emulador terminó antes del arranque'; return 1; }
+              if timeout --kill-after=1s 3s adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' | grep -Fxq 1; then
+                booted=1
+                break
+              fi
+              sleep 3
+            done
+            test "$booted" = 1 || { echo 'Android no completó el arranque'; return 1; }
+            printf 'ANDROID_BOOT_SECONDS=%s\n' "$((SECONDS-started))" | tee -a "$out/android-boot-timing.txt"
+          }
+          if [ "$SNAPSHOT_EXPERIMENT" = 1 ]; then
+            # Qualify a pristine snapshot on the same runner. No persistent AVD cache.
+            boot -no-snapshot-load -no-snapshot-save
+            clean_snapshot_preflight
+            snapshot_seed_probe
+            snapshot_save_clean | tee "$out/snapshot-save.txt"
+            snapshot_mutate_probe
+            timeout --kill-after=2s 15s adb emu kill
+            for attempt in $(seq 1 20); do
+              if ! kill -0 "$emulator_pid" 2>/dev/null; then break; fi
+              sleep 1
+            done
+            if kill -0 "$emulator_pid" 2>/dev/null; then echo 'Emulator did not exit'; exit 1; fi
+            wait "$emulator_pid" || true
+            emulator_pid=''
+            # Require disappearance of the old device before checking a new boot.
+            if adb devices | grep -Eq '^emulator-[0-9]+[[:space:]]'; then echo 'Previous emulator still registered'; exit 1; fi
+            boot -snapshot rutli-clean -no-snapshot-save
+            clean_snapshot_preflight
+            snapshot_verify_probe
+            echo 'SNAPSHOT_STATE_RESTORED_AND_CLEAN=YES' | tee "$out/snapshot-clean.txt"
+          else
+            boot -no-snapshot
+          fi
+          echo 'Android arrancó; iniciando smoke'
+          timeout --kill-after=15s 10m bash .github/p2-qa/android-smoke.sh
+      - name: Limpiar schema y contenedor sintético
+        if: always()
+        shell: bash
+        env:
+          NODE_ENV: test
+        run: |
+          set -uo pipefail
+          out=/tmp/rutli-p2-android-qa
+          mkdir -p "$out"
+          rc=0
+          if [ -n "${RUTLI_P2_SCHEMA:-}" ]; then
+            (cd "$RUNNER_TEMP/p2-api" && pnpm exec tsx src/scripts/community-stop-pilot-state.ts dispose) | tee "$out/db-cleanup.txt" | grep -Fxq RUTLI_P2_DISPOSED=YES || rc=1
+          fi
+          if docker inspect rutli-p2-pg >/dev/null 2>&1; then
+            docker rm -f -v rutli-p2-pg >/dev/null || rc=1
+            if docker inspect rutli-p2-pg >/dev/null 2>&1; then rc=1; fi
+          fi
+          printf 'CLEANUP_EXIT=%s\n' "$rc" | tee "$out/cleanup-result.txt"
+          exit "$rc"
+      - name: Preparar imagen SDK para cache (solo QA exitoso)
+        id: sdk_cache_seal
+        if: success() && steps.sdk_cache_plan.outputs.restore == 'true' && steps.sdk_cache_restore.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          image="${ANDROID_HOME:?}/system-images/android-36/default/x86_64"
+          started=$SECONDS
+          if python3 .github/p2-qa/sdk-cache.py seal "$image"; then
+            echo "save=true" >> "$GITHUB_OUTPUT"
+          fi
+          printf 'SDK_CACHE_SEAL_SECONDS=%s\n' "$((SECONDS-started))" | tee /tmp/rutli-p2-android-qa/sdk-cache-seal.txt
+      - name: Guardar imagen SDK exacta (experimento)
+        if: success() && steps.sdk_cache_seal.outputs.save == 'true'
+        continue-on-error: true
+        timeout-minutes: 2
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ${{ steps.sdk_cache_plan.outputs.path }}
+          key: ${{ steps.sdk_cache_plan.outputs.key }}
+      - name: Preparar transformaciones Metro para guardar (solo PASS)
+        id: metro_cache_save
+        if: success() && steps.metro_cache_plan.outputs.restore == 'true' && steps.metro_cache_restore.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          output="$RUNNER_TEMP/rutli-metro-output"
+          restored="$RUNNER_TEMP/rutli-metro-restored"
+          if python3 .github/p2-qa/metro-cache.py cache "$output"; then
+            rm -rf -- "$restored"
+            mv "$output" "$restored"
+            echo "save=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Guardar transformaciones Metro exactas
+        if: success() && steps.metro_cache_save.outputs.save == 'true'
+        continue-on-error: true
+        timeout-minutes: 2
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ${{ steps.metro_cache_plan.outputs.path }}
+          key: ${{ steps.metro_cache_plan.outputs.key }}
+      - name: Medir evidencia sin reducir su retención
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          out=/tmp/rutli-p2-android-qa
+          mkdir -p "$out"
+          printf 'EVIDENCE_FILES=%s\nEVIDENCE_BYTES=%s\n' "$(find "$out" -type f | wc -l)" "$(du -sb "$out" | cut -f1)" | tee "$out/evidence-size.txt"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: p2-android-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: /tmp/rutli-p2-android-qa/
+          retention-days: 7
+          if-no-files-found: error

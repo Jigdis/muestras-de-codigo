@@ -1,0 +1,210 @@
+# Archivo de referencia; requiere scripts locales del proyecto original.
+name: Rutli QA packaged Android APK
+description: Build or restore an exact-match release APK for the trusted private Rutli QA pull request.
+inputs:
+  product-pin:
+    description: Approved full commit SHA of the mobile source under test.
+    required: true
+  probe-only:
+    description: Run synthetic verifier tests without restoring, saving or building an application APK.
+    default: 'false'
+outputs:
+  cache-hit:
+    description: True only if the fully keyed APK was restored and verified.
+    value: ${{ steps.restore.outputs.cache-hit }}
+  apk-path:
+    description: Local, verified APK path. Never published or uploaded as an artifact.
+    value: ${{ steps.verify.outputs.apk-path }}
+runs:
+  using: composite
+  steps:
+    - name: Verify trusted scope and compute runtime build identity
+      id: key
+      shell: bash
+      env:
+        TRUSTED_QA: ${{ github.event_name == 'pull_request' && github.event.repository.private && github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository }}
+        PRODUCT_PIN: ${{ inputs.product-pin }}
+      run: |
+        set -euo pipefail
+        [[ "$TRUSTED_QA" == true && "$GITHUB_REF" =~ ^refs/pull/[0-9]+/merge$ ]]
+        [[ "$PRODUCT_PIN" =~ ^[0-9a-f]{40}$ ]]
+        git merge-base --is-ancestor "$PRODUCT_PIN" HEAD
+        git diff --quiet "$PRODUCT_PIN" HEAD -- . ':(exclude).github/**'
+        git diff --quiet HEAD -- . ':(exclude).github/**'
+        # The miss builds from a separate tracked-only archive, never from working tree files.
+        # Anything public that is injected into the binary is deliberately synthetic.
+        [[ "$EXPO_PUBLIC_ENVIRONMENT" == development && "$EXPO_PUBLIC_API_URL" == http://127.0.0.1:3000 && "$EXPO_PUBLIC_OPERATIONAL_ROUTE_CATALOG" == true ]]
+        expected=$(printf '%s\n' EXPO_PUBLIC_API_URL EXPO_PUBLIC_ENVIRONMENT EXPO_PUBLIC_OPERATIONAL_ROUTE_CATALOG)
+        actual=$(env | cut -d= -f1 | grep '^EXPO_PUBLIC_' | LC_ALL=C sort)
+        [[ "$actual" == "$expected" ]]
+        [[ -n "${ImageOS:-}" && -n "${ImageVersion:-}" && -n "${ANDROID_HOME:-}" ]]
+        command -v unzip
+        command -v python3
+        signer=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | LC_ALL=C sort -V | tail -n 1)
+        test -x "$signer"
+        "$signer" version
+        root="$GITHUB_ACTION_PATH/action.yml"
+        key=$(
+          {
+            printf '%s\n' "product-pin=$PRODUCT_PIN" "scope=$GITHUB_REF" "host=$ImageOS/$ImageVersion/$RUNNER_ARCH" 'abi=x86_64' 'variant=assembleRelease'
+            # All versioned non-GitHub files are hashed by path, mode and blob SHA.
+            # The harness/fixture and workflow outside this build recipe cannot invalidate it.
+            git ls-tree -rz HEAD | python3 -c 'import sys; a=sys.stdin.buffer.read().split(b"\0"); sys.stdout.buffer.write(b"\0".join(x for x in a if b"\t.github/" not in x))'
+            sha256sum "$root" | awk '{print $1}'
+            sha256sum "$GITHUB_ACTION_PATH/verify-package.sh" | awk '{print $1}'
+            command -v node; node --version; pnpm --version; "$signer" version
+            command -v java; java -version 2>&1
+            env | grep -E '^(EXPO_PUBLIC_|CI=|JAVA_TOOL_OPTIONS=|NODE_OPTIONS=|NODE_ENV=)' | LC_ALL=C sort
+            # Only SDK components that can affect native packaging, not emulator state.
+            for sdk in build-tools cmdline-tools cmake ndk platforms; do
+              if [ -d "$ANDROID_HOME/$sdk" ]; then
+                while IFS= read -r -d '' props; do
+                  printf '%s\n' "${props#"$ANDROID_HOME/"}"
+                  sha256sum "$props" | awk '{print $1}'
+                done < <(find "$ANDROID_HOME/$sdk" -maxdepth 3 -name source.properties -print0 | LC_ALL=C sort -z)
+              fi
+            done
+          } | sha256sum | awk '{print $1}'
+        )
+        echo "key=rutli-qa-release-v1-$key" >> "$GITHUB_OUTPUT"
+        echo "APK identity: rutli-qa-release-v1-$key"
+    - uses: actions/cache/restore@v4
+      if: inputs.probe-only != 'true'
+      id: restore
+      with:
+        path: ${{ runner.temp }}/rutli-qa-packaged-android
+        key: ${{ steps.key.outputs.key }}
+    - name: Probe actual SDK verifier on a synthetic APK before application build
+      if: inputs.probe-only == 'true' || steps.restore.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        PRODUCT_PIN: ${{ inputs.product-pin }}
+      run: |
+        set -euo pipefail
+        signer=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | LC_ALL=C sort -V | tail -n 1)
+        linker="$(dirname "$signer")/aapt2"
+        platform=$(find "$ANDROID_HOME/platforms" -name android.jar -type f | LC_ALL=C sort -V | tail -n 1)
+        test -x "$linker" && test -s "$platform"
+        probe=$(mktemp -d "$RUNNER_TEMP/rutli-qa-verify-probe.XXXXXXXX")
+        trap 'rm -rf "$probe"' EXIT
+        cat > "$probe/AndroidManifest.xml" <<'PROBE'
+        <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.rutli.qa.signatureprobe">
+          <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="35"/>
+          <application android:label="Synthetic QA signature probe"/>
+        </manifest>
+        PROBE
+        "$linker" link -I "$platform" --manifest "$probe/AndroidManifest.xml" -o "$probe/unsigned.apk"
+        python3 - "$probe/unsigned.apk" <<'PYPAYLOAD'
+        import sys,zipfile
+        with zipfile.ZipFile(sys.argv[1],"a") as apk:
+            apk.writestr("assets/index.android.bundle",bytes(70000))
+            apk.writestr("lib/x86_64/libsignature_probe.so",b"synthetic; never executed")
+        PYPAYLOAD
+        keytool -genkeypair -keystore "$probe/synthetic.jks" -storetype JKS -storepass synthetic -keypass synthetic -alias probe -dname 'CN=Ephemeral synthetic QA' -keyalg RSA -keysize 2048 -validity 1
+        "$signer" sign --ks "$probe/synthetic.jks" --ks-pass pass:synthetic --key-pass pass:synthetic --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled false --out "$probe/app-release.apk" "$probe/unsigned.apk"
+        verifier="$GITHUB_ACTION_PATH/verify-package.sh"
+        bash "$verifier" record "$probe" synthetic-key "$PRODUCT_PIN" x86_64 "$signer"
+        bash "$verifier" verify "$probe" synthetic-key "$PRODUCT_PIN" x86_64 "$signer"
+        reject() {
+          local expected="$1" abi="$2" message
+          if message=$(bash "$verifier" verify "$probe" synthetic-key "$PRODUCT_PIN" "$abi" "$signer" 2>&1); then
+            printf 'Synthetic negative %s incorrectly passed\n' "$expected" >&2; exit 1
+          fi
+          printf '%s\n' "$message"
+          grep -Fq "QA_APK_VERIFY_ERROR=$expected" <<< "$message"
+        }
+        reject EMBEDDED_PACKAGE_POLICY arm64-v8a
+        mv "$probe/APK.sha256" "$probe/APK.sha256.good"
+        printf '%s\n' 'unmatched hash' > "$probe/APK.sha256"
+        reject APK_SHA256_MISMATCH x86_64
+        mv "$probe/APK.sha256.good" "$probe/APK.sha256"
+        keytool -genkeypair -keystore "$probe/synthetic.jks" -storetype JKS -storepass synthetic -keypass synthetic -alias alternate -dname 'CN=Alternate synthetic QA' -keyalg RSA -keysize 2048 -validity 1
+        keytool -exportcert -rfc -keystore "$probe/synthetic.jks" -storepass synthetic -alias alternate > "$probe/signature.txt"
+        reject SIGNER_CERTIFICATE_MISMATCH x86_64
+        rm -rf "$probe"
+        echo QA_APK_SYNTHETIC_VERIFY_PREFLIGHT=PASS
+    - name: Build and attest APK only on exact cache miss
+      if: inputs.probe-only != 'true' && steps.restore.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        CACHE_DIR: ${{ runner.temp }}/rutli-qa-packaged-android
+        CACHE_KEY: ${{ steps.key.outputs.key }}
+        PRODUCT_PIN: ${{ inputs.product-pin }}
+      run: |
+        set -euo pipefail
+        [[ "$CACHE_DIR" == "$RUNNER_TEMP/rutli-qa-packaged-android" ]]
+        rm -rf "$CACHE_DIR"
+        export EXPO_NO_DOTENV=1
+        build_dir=$(mktemp -d "$RUNNER_TEMP/rutli-qa-android-src.XXXXXXXX")
+        trap 'rm -rf "$build_dir"' EXIT
+        mapfile -d '' -t paths < <(git ls-tree -z --name-only HEAD | python3 -c 'import sys; rows=sys.stdin.buffer.read().split(b"\0"); sys.stdout.buffer.write(b"".join(path+b"\0" for path in rows if path and path!=b".github"))')
+        test "${#paths[@]}" -gt 0
+        git ls-tree -r HEAD | awk '$1=="160000" {found=1} END {exit found}'
+        # Export transformations could make the cache key and the inputs diverge.
+        if git grep -nE 'export-(ignore|subst)|filter=lfs' HEAD -- .gitattributes ':(glob)**/.gitattributes' ':(exclude).github/**'; then
+          echo 'Export transformations or LFS declared in the packaged source' >&2; exit 1
+        fi
+        git archive --format=tar HEAD -- "${paths[@]}" | tar -xf - -C "$build_dir"
+        python3 - "$build_dir" <<'PYINPUTS'
+        import pathlib, sys
+        root=pathlib.Path(sys.argv[1])
+        for p in ("package.json","pnpm-lock.yaml","app.json","src","assets/images/icon.png","assets/images/adaptive-icon.png"):
+            assert (root/p).exists(), p
+        for p in (root/"assets").rglob("*"):
+            if p.is_file():
+                with p.open("rb") as f:
+                    assert not f.read(64).startswith(b"version https://git-lfs.github.com/spec/"), str(p)
+        PYINPUTS
+        if find "$build_dir" -maxdepth 1 -type f -name '.env*' ! -name '*.example' ! -name '*.sample' | grep -q .; then
+          echo 'Unexpected environment file in the packaged QA source tree' >&2; exit 1
+        fi
+        cd "$build_dir"
+        df -h "$PWD"
+        sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost
+        pnpm install --frozen-lockfile
+        EXPO_NO_GIT_STATUS=1 pnpm exec expo prebuild --platform android --no-install
+        # Generated QA manifest only; no tracked product config changes.
+        python3 - android/app/src/main/AndroidManifest.xml <<'PYMANIFEST'
+        from pathlib import Path
+        import sys
+        import xml.etree.ElementTree as E
+        p=Path(sys.argv[1])
+        E.register_namespace("android","http://schemas.android.com/apk/res/android")
+        ns="{http://schemas.android.com/apk/res/android}"
+        tree=E.parse(p)
+        app=tree.getroot().find("application")
+        assert app is not None and ns+"networkSecurityConfig" not in app.attrib
+        app.set(ns+"usesCleartextTraffic","true")
+        tree.write(p, encoding="utf-8", xml_declaration=True)
+        PYMANIFEST
+        (cd android && ./gradlew --no-daemon --max-workers=2 -PreactNativeArchitectures=x86_64 :app:assembleRelease)
+        mkdir -p "$CACHE_DIR"
+        install -m 0600 android/app/build/outputs/apk/release/app-release.apk "$CACHE_DIR/app-release.apk"
+        signer=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | LC_ALL=C sort -V | tail -n 1)
+        bash "$GITHUB_ACTION_PATH/verify-package.sh" record "$CACHE_DIR" "$CACHE_KEY" "$PRODUCT_PIN" x86_64 "$signer"
+        # These belong to this ephemeral runner and are not needed by smoke.
+        rm -rf "$HOME/.gradle/caches"
+    - name: Verify APK binary, embedded bundle, signature, source pin and ABI
+      if: inputs.probe-only != 'true'
+      id: verify
+      shell: bash
+      env:
+        CACHE_DIR: ${{ runner.temp }}/rutli-qa-packaged-android
+        CACHE_KEY: ${{ steps.key.outputs.key }}
+        CACHE_HIT: ${{ steps.restore.outputs.cache-hit }}
+        PRODUCT_PIN: ${{ inputs.product-pin }}
+      run: |
+        set -euo pipefail
+        signer=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | LC_ALL=C sort -V | tail -n 1)
+        bash "$GITHUB_ACTION_PATH/verify-package.sh" verify "$CACHE_DIR" "$CACHE_KEY" "$PRODUCT_PIN" x86_64 "$signer"
+        echo "apk-path=$CACHE_DIR/app-release.apk" >> "$GITHUB_OUTPUT"
+        if [[ "$CACHE_HIT" == true ]]; then
+          echo 'RUTLI_QA_APK=VERIFIED_CACHE_HIT; GRADLE_SKIPPED=YES'
+        else
+          echo 'RUTLI_QA_APK=VERIFIED_CACHE_MISS; GRADLE_EXECUTED=YES'
+        fi
+    - uses: actions/cache/save@v4
+      if: inputs.probe-only != 'true' && steps.restore.outputs.cache-hit != 'true'
+      with:
+        path: ${{ runner.temp }}/rutli-qa-packaged-android
+        key: ${{ steps.key.outputs.key }}

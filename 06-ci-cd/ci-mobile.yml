@@ -1,0 +1,58 @@
+# Archivo de referencia; no se activa desde este directorio.
+name: "Mobile - CI de calidad"
+
+on:
+  # Abrir un PR (puede ser borrador) para validar ramas de trabajo sin duplicar CI.
+  push:
+    branches:
+      - "development"
+      - "staging"
+  pull_request:
+    branches:
+      - "development"
+      - "staging"
+      - "main"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: "Mobile / lint, tipos y regresión"
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Clasificar impacto (cobertura completa por defecto)
+        id: impact
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/ci/ci-impact.mjs
+      - run: node --test tests/ci-impact.test.mjs
+      - name: Validar cambios documentales seleccionados
+        if: vars.RUTLI_MOBILE_DOCS_SELECTIVE_EXPERIMENT == '1' && steps.impact.outputs.reason == 'DOCS_ONLY'
+        run: git diff --check HEAD^1 HEAD --
+      - uses: ./.github/actions/setup-runtime
+        if: vars.RUTLI_MOBILE_DOCS_SELECTIVE_EXPERIMENT != '1' || steps.impact.outputs.reason != 'DOCS_ONLY'
+        with:
+          cache: 'true'
+          save-cache: ${{ github.event_name == 'push' }}
+      - name: "TypeScript"
+        if: vars.RUTLI_MOBILE_DOCS_SELECTIVE_EXPERIMENT != '1' || steps.impact.outputs.reason != 'DOCS_ONLY'
+        run: pnpm typecheck
+      - name: "ESLint"
+        if: vars.RUTLI_MOBILE_DOCS_SELECTIVE_EXPERIMENT != '1' || steps.impact.outputs.reason != 'DOCS_ONLY'
+        run: pnpm lint
+      - name: "Vitest"
+        if: vars.RUTLI_MOBILE_DOCS_SELECTIVE_EXPERIMENT != '1' || steps.impact.outputs.reason != 'DOCS_ONLY'
+        run: pnpm test
+      # E2E Android requiere instalación y build nativo real, API de test y fixture completo.
+      # No se afirma cobertura de Maestro en este job.

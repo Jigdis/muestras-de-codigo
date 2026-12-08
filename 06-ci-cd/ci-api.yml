@@ -1,0 +1,163 @@
+# Archivo de referencia; no se activa desde este directorio.
+name: "API - CI con PostGIS efímero"
+
+on:
+  # Abrir un PR (puede ser borrador) para validar ramas de trabajo sin duplicar CI.
+  push:
+    branches:
+      - "development"
+      - "staging"
+  pull_request:
+    branches:
+      - "development"
+      - "staging"
+      - "main"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: api-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  migration_manifest:
+    name: "API / inventario de migraciones"
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      reason: ${{ steps.impact.outputs.reason }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - run: node --test tests/ci-migration-journal.test.mjs
+      - run: node scripts/check-migration-manifest.mjs
+      - name: "Clasificar impacto sin omitir el inventario"
+        id: impact
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/ci/ci-impact.mjs
+      - name: "Registrar ruta de integración"
+        env:
+          IMPACT_REASON: ${{ steps.impact.outputs.reason }}
+          SELECTIVE: ${{ vars.RUTLI_API_DOCS_SELECTIVE_EXPERIMENT }}
+        run: |
+          if [ "$IMPACT_REASON" = DOCS_ONLY ] && [ "$SELECTIVE" = 1 ]; then
+            echo 'INTEGRATION_PLAN=DOCS_ONLY_EXPERIMENT' >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'INTEGRATION_PLAN=FULL' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  static:
+    name: "API / lint, tipos, build y unitarias"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-runtime
+      - run: node --test tests/ci-github-projects-auto-add.test.mjs
+      - run: node --test tests/ci-preview-config.test.mjs
+      - run: node --test tests/ci-docker-impact.test.mjs
+      - run: node --test tests/ci-action-pins.test.mjs
+      - run: node --test tests/ci-impact.test.mjs
+      - run: node --test tests/ci-staging-db.test.mjs
+      - run: node --test tests/ci-supabase-staging-preflight.test.mjs
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm build
+      - run: pnpm exec vitest run --project unit
+
+  image_smoke:
+    name: "API / build de contenedor Docker sin DB"
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: "Determinar impacto Docker (conservador)"
+        id: impact
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/ci/docker-impact.mjs
+      # Optional experiment; default remains the measured classic build.
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+        id: cache_builder
+        continue-on-error: true
+        if: steps.impact.outputs.required != 'false' && vars.RUTLI_DOCKER_CACHE_EXPERIMENT == '1'
+      - name: "Compilar imagen con cache optativa (sin publicar)"
+        id: cache_build
+        continue-on-error: true
+        if: steps.impact.outputs.required != 'false' && vars.RUTLI_DOCKER_CACHE_EXPERIMENT == '1' && steps.cache_builder.outcome == 'success'
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          load: true
+          push: false
+          tags: rutli-api:ci
+          cache-from: type=gha,scope=rutli-api-ci-v1,timeout=1m
+          cache-to: ${{ github.event_name == 'push' && 'type=gha,scope=rutli-api-ci-v1,mode=min,ignore-error=true,timeout=1m' || '' }}
+      - name: "Compilar imagen (no publicar ni iniciar API)"
+        if: steps.impact.outputs.required != 'false' && (vars.RUTLI_DOCKER_CACHE_EXPERIMENT != '1' || steps.cache_build.outcome != 'success')
+        run: docker build --tag rutli-api:ci .
+      - name: "Comprobar ejecución sin root"
+        if: steps.impact.outputs.required != 'false'
+        run: |
+          USER_NAME="$(docker image inspect rutli-api:ci --format '{{.Config.User}}')"
+          test "$USER_NAME" = "node"
+
+  integration:
+    needs: migration_manifest
+    # Default full. Explicit failure if the planner failed, never silent skip.
+    if: ${{ !cancelled() && (needs.migration_manifest.result != 'success' || vars.RUTLI_API_DOCS_SELECTIVE_EXPERIMENT != '1' || needs.migration_manifest.outputs.reason != 'DOCS_ONLY') }}
+    name: "API / migraciones y pruebas con DB temporal"
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgis:
+        image: postgis/postgis:17-3.7
+        env:
+          POSTGRES_DB: rutli_test
+          POSTGRES_USER: rutli_test
+          POSTGRES_PASSWORD: ci-only-not-a-secret
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U rutli_test -d rutli_test"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 60
+    env:
+      NODE_ENV: test
+      HOST: 127.0.0.1
+      PORT: "3000"
+      DATABASE_URL: postgresql://rutli_test:ci-only-not-a-secret@127.0.0.1:5432/rutli_test
+      BETTER_AUTH_SECRET: "rutli-ci-only-test-secret-not-for-production"
+      BETTER_AUTH_URL: http://127.0.0.1:3000
+      LOG_LEVEL: silent
+    steps:
+      - name: "Exigir inventario y plan aprobados"
+        if: needs.migration_manifest.result != 'success'
+        run: exit 1
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-runtime
+      - name: "Comprobar entorno aislado antes de migrar"
+        shell: bash
+        run: |
+          test "$NODE_ENV" = "test"
+          test "$DATABASE_URL" = "postgresql://rutli_test:ci-only-not-a-secret@127.0.0.1:5432/rutli_test"
+      - name: "Activar PostGIS"
+        run: pnpm db:init
+      - name: "Aplicar migraciones"
+        run: pnpm db:migrate
+      - name: "Integración y regresión API"
+        run: pnpm test:integration

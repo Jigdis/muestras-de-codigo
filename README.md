@@ -25,6 +25,27 @@ Si el detalle del mes cuadra pero el saldo inicial no coincide con el cierre ant
 
 **[Leer el caso →](03-conciliacion/)** · [Ver reglas y pruebas →](03-conciliacion/periods.py)
 
+### 04 · OptimizarRed: distinguir observaciones de suposiciones
+
+**Tres módulos completos · TypeScript**  
+Topología, reglas de diagnóstico y agregación de series. El mismo dato puede ser una medición directa, una inferencia o algo que todavía falta comprobar.
+
+**[Leer módulos, decisiones y pruebas →](04-optimizarred/)**
+
+### 05 · Operion: versionar archivos por organización
+
+**Dos clases completas · TypeScript y Node**  
+Una revisión nueva no borra las anteriores. El servicio separa el historial de los bytes e incluye pruebas de lectura cruzada entre organizaciones.
+
+**[Explorar el servicio, el adaptador y las pruebas →](05-operion/)**
+
+### 06 · Rutli: compilar solo cuando haga falta
+
+**Cinco archivos de GitHub Actions · YAML**  
+Reutilización verificada de APK, filtro conservador de impacto y PostGIS efímero. Se separa la evidencia de las optimizaciones que siguen como experimentos.
+
+**[Ver los workflows y la comparación de tiempos →](06-ci-cd/)**
+
 ### Otros proyectos propios, ya públicos
 
 - **[Descargador de nómina](https://github.com/Jigdis/nomina-downloader-pei-gto)** · C#/.NET. [Reintento por periodo](https://github.com/Jigdis/nomina-downloader-pei-gto/blob/1b54a4726616eac9d32982363fe90104e708c420/src/NominaDownloaderPEIGTO.Application/Handlers/StartErrorRecoveryHandler.cs#L46-L59) y [prueba de archivos sintéticos](https://github.com/Jigdis/nomina-downloader-pei-gto/blob/1b54a4726616eac9d32982363fe90104e708c420/tests/NominaDownloaderPEIGTO.Tests/Infrastructure/Services/FileValidationServiceTests.cs#L101-L119).
@@ -37,6 +58,6 @@ Si el detalle del mes cuadra pero el saldo inicial no coincide con el cierre ant
 <details>
 <summary>English summary</summary>
 
-A code-first casebook featuring original excerpts from a transit pilot and a Blender validation script, plus a synthetic financial reconciliation sample. Each case links to the implementation, the decision behind it, and the tests or checks. Full private repositories, employer code, real data, and credentials are not included.
+A code-first casebook: transit recovery, Blender QA, reconciliation with synthetic data, full network evidence modules, organization-scoped artifact versioning, and documented CI/CD references. Each case links to the implementation, the decision behind it, and the tests or checks. Full private repositories, employer code, real data, and credentials are not included.
 
 </details>

@@ -1,0 +1,52 @@
+# Archivo de referencia; no se activa desde este directorio.
+name: "Rutli - pruebas de herramientas de producto"
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/youtrack/**"
+      - "scripts/ci/**"
+      - "tests/**"
+      - ".github/workflows/**"
+      - ".github/ISSUE_TEMPLATE/**"
+      - "stories/**"
+      - "templates/**"
+      - "quality/**"
+      - "docs/harness/**"
+      - "skills/**"
+      - "harness/**"
+      - "scripts/install-harness.mjs"
+  pull_request:
+    paths:
+      - "scripts/youtrack/**"
+      - "scripts/ci/**"
+      - "tests/**"
+      - ".github/workflows/**"
+      - ".github/ISSUE_TEMPLATE/**"
+      - "stories/**"
+      - "templates/**"
+      - "quality/**"
+      - "docs/harness/**"
+      - "skills/**"
+      - "harness/**"
+      - "scripts/install-harness.mjs"
+
+permissions:
+  contents: read
+
+# Supersede only the same PR. Each main push has its own group.
+concurrency:
+  group: product-tooling-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: "Pruebas de seguridad y planificación"
+        run: node --test tests/*.test.mjs
