@@ -53,6 +53,13 @@ Cola determinista, transiciones de dominio y persistencia en memoria. Cinco prue
 
 **[Leer el flujo y las pruebas →](07-spatialyx/)**
 
+### 08 · Herramientas personales: comprobar documentación e ingesta estructurada
+
+**Python · Dos scripts completos y pruebas**  
+Comprobación de paridad bilingüe y extracción de una solicitud estructurada desde un evento sintético. 11/11 pruebas locales, sin CV ni solicitudes reales.
+
+**[Ver código y pruebas →](08-profile-tooling/)**
+
 ### Otro proyecto propio, ya público
 
 - **[Descargador de nómina](https://github.com/Jigdis/nomina-downloader-pei-gto)** · C#/.NET. El handler de recuperación tiene una parte simulada; no acredita descargas reales. [prueba de archivos sintéticos](https://github.com/Jigdis/nomina-downloader-pei-gto/blob/1b54a4726616eac9d32982363fe90104e708c420/tests/NominaDownloaderPEIGTO.Tests/Infrastructure/Services/FileValidationServiceTests.cs#L101-L119).
@@ -64,6 +71,6 @@ Cola determinista, transiciones de dominio y persistencia en memoria. Cinco prue
 <details>
 <summary>English summary</summary>
 
-A code-first casebook: transit recovery, Blender QA, reconciliation with synthetic data, full network evidence modules, organization-scoped artifact versioning, documented CI/CD references, and SpatialyX processing-job modules. Each case links to the implementation, the decision behind it, and the tests or checks. Full private repositories, employer code, real data, and credentials are not included.
+A code-first casebook: transit recovery, Blender QA, reconciliation with synthetic data, full network evidence modules, organization-scoped artifact versioning, documented CI/CD references, SpatialyX processing-job modules, and personal documentation and structured-input tooling. Each case links to the implementation, the decision behind it, and the tests or checks. Full private repositories, employer code, real data, and credentials are not included.
 
 </details>
