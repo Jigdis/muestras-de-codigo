@@ -4,13 +4,17 @@
 
 Un reintento automático no debe crear otra aportación. Tampoco debe devolver el resultado de una operación distinta si alguien reutiliza la clave por error.
 
-## Qué mirar en el código
+## Código original del piloto
+
+[Leer los extractos de TypeScript: recuperación móvil y transacción PostgreSQL](extractos-del-piloto.md).
+
+## Reconstrucción reproducible: qué mirar en el código
 
 | Decisión | Ver en el código |
 | --- | --- |
-| La identidad pertenece al actor y al intento, no al último toque del usuario. | [Clave única y huella](registro.py#L22-L29) |
-| La aportación y el registro de reintento se guardan juntos, o no se guarda ninguno. | [Escrituras y rollback](registro.py#L75-L90) |
-| Un reintento equivalente devuelve el resultado original; un cambio de contenido es un conflicto. | [Lectura del registro](registro.py#L60-L73) |
+| La identidad pertenece al actor y al intento, no al último toque del usuario. | [Clave única y huella](registro.py#L22-L50) |
+| La aportación y el registro de reintento se guardan juntos, o no se guarda ninguno. | [Escrituras y rollback](registro.py#L54-L83) |
+| Un reintento equivalente devuelve el resultado original; un cambio de contenido es un conflicto. | [Lectura del registro](registro.py#L54-L72) |
 
 ```mermaid
 flowchart LR

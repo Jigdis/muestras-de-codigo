@@ -1,37 +1,42 @@
-<img width="100%" alt="JIDIS: cuaderno de ingeniería. Tres proyectos, decisiones explicadas y código navegable." src="./portada.svg">
+<img width="100%" alt="JIDIS: cuaderno de ingeniería. Problema, decisión, código y pruebas." src="./portada.svg">
 
 ## Cuaderno de ingeniería
 
-Muestras de **proyectos propios**. Cada caso empieza por un problema concreto y lleva al punto del código que lo resuelve. Los fragmentos se reconstruyeron para el portafolio con datos sintéticos; no son copias de repos privados ni código de empleadores.
+Soy Ismael Díaz. Aquí puedes leer **código de mis proyectos propios** y ver qué problema resuelve cada parte. Marco qué es un extracto original y qué se reconstruyó con datos ficticios. No hay que instalar la app para recorrer los casos.
 
-### 01 · Rutli: recuperar una aportación sin duplicarla
+### 01 · Rutli: recupera un envío sin duplicarlo
 
-**Fallo que importa:** el servidor confirma una aportación, el teléfono pierde la respuesta y reintenta.  
-**Qué ver:** idempotencia persistente, reintentos concurrentes y rollback de una escritura parcial.
+**Código original · TypeScript, Android y PostgreSQL**  
+Si se pierde la respuesta, la app conserva la solicitud exacta y la misma clave. El servidor procesa el cambio dentro de una transacción. Lo interesante es cómo ambas partes cooperan para que el reintento no sea un segundo aporte.
 
-[Leer el caso →](01-rutli/) · [Transacción →](01-rutli/registro.py) · [Pruebas →](01-rutli/test_registro.py)
+**[Leer cliente y servidor →](01-rutli/extractos-del-piloto.md)** · [Ver reconstrucción y pruebas →](01-rutli/)
 
-### 02 · Producción 3D: comprobar que una exportación sí sirve
+### 02 · Blender: detectar un defecto que puede pasar inadvertido
 
-**Fallo que importa:** la ejecución termina, pero falta un archivo o cambió sin cambiar de tamaño.  
-**Qué ver:** revisión y receta verificadas antes de aceptar las salidas; después, tamaño y SHA-256.
+**Código original · Python y Blender**  
+Un render puede verse bien al final del gesto y aun así tener un pie que se desliza entre cuadros. La comprobación mide el desplazamiento máximo durante el saludo. La verificación de archivos es otra prueba: una corrida exitosa no garantiza que corresponda a la revisión esperada.
 
-[Leer el caso →](02-render-qa/) · [Verificación →](02-render-qa/review.py) · [Pruebas →](02-render-qa/test_review.py)
+**[Leer el verificador del rig →](02-render-qa/extracto-blender.md)** · [Ver revisión de exportaciones →](02-render-qa/)
 
-### 03 · Conciliación: detectar diferencias sin inventar ajustes
+### 03 · Conciliación: explicar por qué no cuadra
 
-**Fallo que importa:** el mismo movimiento aparece dos veces, o el saldo se desvía por un centavo.  
-**Qué ver:** deduplicación por referencia, aritmética en centavos; separación entre diferencias del corte y saltos entre cortes.
+**Reconstrucción con datos ficticios · Python**  
+Si el detalle del mes cuadra pero el saldo inicial no coincide con el cierre anterior, hay dos preguntas distintas. El código separa ambas diferencias y distingue un cero comprobado de evidencia que falta.
 
-[Leer el caso →](03-conciliacion/) · [Conciliación entre cortes →](03-conciliacion/periods.py) · [Pruebas →](03-conciliacion/test_periods.py)
+**[Leer el caso →](03-conciliacion/)** · [Ver reglas y pruebas →](03-conciliacion/periods.py)
+
+### Otros proyectos propios, ya públicos
+
+- **[Descargador de nómina](https://github.com/Jigdis/nomina-downloader-pei-gto)** · C#/.NET. [Reintento por periodo](https://github.com/Jigdis/nomina-downloader-pei-gto/blob/1b54a4726616eac9d32982363fe90104e708c420/src/NominaDownloaderPEIGTO.Application/Handlers/StartErrorRecoveryHandler.cs#L46-L59) y [prueba de archivos sintéticos](https://github.com/Jigdis/nomina-downloader-pei-gto/blob/1b54a4726616eac9d32982363fe90104e708c420/tests/NominaDownloaderPEIGTO.Tests/Infrastructure/Services/FileValidationServiceTests.cs#L101-L119).
+- **[Weather CLI](https://github.com/Jigdis/02-weather)** · TypeScript/Bun. [Búsqueda de coordenadas](https://github.com/Jigdis/02-weather/blob/6f3b91690e0286f2d8f0735e280c7b129a47f79f/api.ts#L22-L35) y [recuperación del estado local](https://github.com/Jigdis/02-weather/blob/6f3b91690e0286f2d8f0735e280c7b129a47f79f/storage.ts#L5-L18).
 
 ---
 
-**[Ismael Díaz · GitHub](https://github.com/Jigdis)** · [LinkedIn](https://www.linkedin.com/in/jidis/)
+[GitHub · Jigdis](https://github.com/Jigdis) · [LinkedIn](https://www.linkedin.com/in/jidis/)
 
 <details>
 <summary>English summary</summary>
 
-Three reconstructed engineering samples from independent projects: transaction-safe transit submissions, manifest-based verification of render exports, and exact reconciliation with synthetic transactions. Links go directly to the implementation and tests. No code from employers or private repositories is included.
+A code-first casebook featuring original excerpts from a transit pilot and a Blender validation script, plus a synthetic financial reconciliation sample. Each case links to the implementation, the decision behind it, and the tests or checks. Full private repositories, employer code, real data, and credentials are not included.
 
 </details>
