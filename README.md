@@ -1,16 +1,37 @@
-# JIDIS · Muestras de proyectos propios
+<img width="100%" alt="JIDIS: cuaderno de ingeniería. Tres proyectos, decisiones explicadas y código navegable." src="./portada.svg">
 
-Código corto para explorar decisiones que tomé en proyectos personales. Cada carpeta explica qué problema aborda, dónde empezar y qué se dejó fuera. **Son muestras reconstruidas con datos sintéticos**, no copias de repositorios privados ni aplicaciones completas.
+## Cuaderno de ingeniería
 
-| Muestra | Qué puedes revisar | Lenguaje |
-| --- | --- | --- |
-| [Rutli: recuperación de aportaciones](01-rutli/) | Reintentos con la misma identidad y detección de conflictos | JavaScript |
-| [Producción 3D: verificación de exportaciones](02-render-qa/) | Manifiestos, huellas de archivos y rechazo de salidas incompletas | Python |
-| [Histórico documental: conciliación de movimientos](03-conciliacion/) | Cruce de saldos y movimientos sin inventar ajustes ni perder centavos | Python |
+Muestras de **proyectos propios**. Cada caso empieza por un problema concreto y lleva al punto del código que lo resuelve. Los fragmentos se reconstruyeron para el portafolio con datos sintéticos; no son copias de repos privados ni código de empleadores.
 
-Los repositorios originales conservan su visibilidad. Las muestras no contienen archivos de clientes, credenciales, documentos reales ni código de empleadores.
+### 01 · Rutli: recuperar una aportación sin duplicarla
 
-[Perfil de Ismael Díaz](https://github.com/Jigdis) · [LinkedIn](https://www.linkedin.com/in/jidis/)
+**Fallo que importa:** el servidor confirma una aportación, el teléfono pierde la respuesta y reintenta.  
+**Qué ver:** idempotencia persistente, reintentos concurrentes y rollback de una escritura parcial.
 
-### English
-Three reconstructed code samples from personal work: retry-safe transit contributions, render export verification, and exact financial reconciliation with synthetic data. No private source code or production datasets are included.
+[Leer el caso →](01-rutli/) · [Transacción →](01-rutli/registro.py) · [Pruebas →](01-rutli/test_registro.py)
+
+### 02 · Producción 3D: comprobar que una exportación sí sirve
+
+**Fallo que importa:** la ejecución termina, pero falta un archivo o cambió sin cambiar de tamaño.  
+**Qué ver:** revisión y receta verificadas antes de aceptar las salidas; después, tamaño y SHA-256.
+
+[Leer el caso →](02-render-qa/) · [Verificación →](02-render-qa/review.py) · [Pruebas →](02-render-qa/test_review.py)
+
+### 03 · Conciliación: detectar diferencias sin inventar ajustes
+
+**Fallo que importa:** el mismo movimiento aparece dos veces, o el saldo se desvía por un centavo.  
+**Qué ver:** deduplicación por referencia, aritmética en centavos; separación entre diferencias del corte y saltos entre cortes.
+
+[Leer el caso →](03-conciliacion/) · [Conciliación entre cortes →](03-conciliacion/periods.py) · [Pruebas →](03-conciliacion/test_periods.py)
+
+---
+
+**[Ismael Díaz · GitHub](https://github.com/Jigdis)** · [LinkedIn](https://www.linkedin.com/in/jidis/)
+
+<details>
+<summary>English summary</summary>
+
+Three reconstructed engineering samples from independent projects: transaction-safe transit submissions, manifest-based verification of render exports, and exact reconciliation with synthetic transactions. Links go directly to the implementation and tests. No code from employers or private repositories is included.
+
+</details>

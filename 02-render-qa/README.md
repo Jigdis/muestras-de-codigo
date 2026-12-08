@@ -2,8 +2,9 @@
 
 **El problema.** Una ejecución remota puede terminar y entregar archivos que faltan o pertenecen a otra revisión.
 
-**La decisión.** Comparar cada salida con un manifiesto de archivos esperados: presencia, longitud y SHA-256. Una salida fallida no se declara utilizable.
+**La decisión.** Separar dos comprobaciones: **¿se procesaron los insumos correctos?** y **¿el resultado tiene todos los archivos esperados?** Primero confronto revisión y receta con el recibo de la ejecución. Después valido presencia, longitud y SHA-256. Que los bytes coincidan no convierte una corrida obsoleta en válida.
 
+- [Comprobación de revisión y receta](review.py) · [Pruebas de salida obsoleta y manifiesto incompleto](test_review.py).
 - [Validador](manifest.py): verificación independiente del motor de render.
 - [Pruebas](test_manifest.py): salida íntegra, archivo faltante, alteración del mismo tamaño y rutas fuera del directorio.
 

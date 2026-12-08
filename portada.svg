@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 336" role="img" aria-label="JIDIS · Cuaderno de ingeniería">
+<defs>
+<linearGradient id="bg" x2="1" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#15142e"/><stop offset="1" stop-color="#102629"/></linearGradient>
+<pattern id="grid" width="28" height="28" patternUnits="userSpaceOnUse"><path d="M28 0H0V28" fill="none" stroke="#8cadd4" stroke-opacity=".17"/></pattern>
+<linearGradient id="accent"><stop stop-color="#bba0ff"/><stop offset="1" stop-color="#a2face"/></linearGradient>
+</defs>
+<rect width="1040" height="336" rx="26" fill="url(#bg)"/>
+<path fill="url(#grid)" d="M635 0h375q30 0 30 30v276q0 30-30 30H635z"/>
+<path d="M655 72h95l35 37h83m-207 65h113l28 32h131m-251 54h58l32-34h161" fill="none" stroke="#a2face" stroke-opacity=".54" stroke-width="2"/>
+<g fill="#152235" stroke="url(#accent)" stroke-width="2">
+<path d="m737 126 107-62 105 62-105 61z"/><path d="m737 160 107 62 105-62m-212 34 107 62 105-62" fill="none"/>
+</g>
+<g fill="#d6c6ff" font-family="monospace" font-size="34" font-weight="bold">
+<text x="797" y="140">&lt; / &gt;</text>
+</g>
+<text x="52" y="62" fill="#a2face" font-family="monospace" font-weight="bold" font-size="18" letter-spacing="3">JIDIS / PORTAFOLIO</text>
+<text x="47" y="153" fill="#f5f5ff" font-family="sans-serif" font-weight="bold" font-size="59" letter-spacing="-2">Cuaderno de</text>
+<text x="47" y="214" fill="#dfd4ff" font-family="sans-serif" font-weight="bold" font-size="59" letter-spacing="-2">ingeniería</text>
+<path d="M52 247h540" stroke="#a2face" stroke-opacity=".65"/>
+<text x="52" y="282" fill="#bacbe1" font-family="sans-serif" font-size="20">Problema · decisión · código · pruebas</text>
+</svg>
