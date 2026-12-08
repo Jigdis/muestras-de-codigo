@@ -9,14 +9,14 @@ Soy Ismael Díaz. Aquí puedes leer **código de mis proyectos propios** y ver q
 **Código original · TypeScript, Android y PostgreSQL**  
 Si se pierde la respuesta, la app conserva la solicitud exacta y la misma clave. El servidor procesa el cambio dentro de una transacción. Lo interesante es cómo ambas partes cooperan para que el reintento no sea un segundo aporte.
 
-**[Leer cliente y servidor →](01-rutli/extractos-del-piloto.md)** · [Ver reconstrucción y pruebas →](01-rutli/)
+**[Leer flujo completo: cliente, reglas, base y pruebas →](01-rutli/extractos-del-piloto.md)** · [Ver reconstrucción y pruebas →](01-rutli/)
 
 ### 02 · Blender: detectar un defecto que puede pasar inadvertido
 
 **Código original · Python y Blender**  
 Un render puede verse bien al final del gesto y aun así tener un pie que se desliza entre cuadros. La comprobación mide el desplazamiento máximo durante el saludo. La verificación de archivos es otra prueba: una corrida exitosa no garantiza que corresponda a la revisión esperada.
 
-**[Leer el verificador del rig →](02-render-qa/extracto-blender.md)** · [Ver revisión de exportaciones →](02-render-qa/)
+**[Leer shader NPR y verificador del rig →](02-render-qa/extracto-blender.md)** · [Ver revisión de exportaciones →](02-render-qa/)
 
 ### 03 · Conciliación: explicar por qué no cuadra
 
